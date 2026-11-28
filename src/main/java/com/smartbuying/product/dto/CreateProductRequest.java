@@ -25,7 +25,6 @@ public record CreateProductRequest(
     @Pattern(regexp = "^[A-Z]{3}$")
     String currency,
 
-    @NotNull
-    boolean isAvailable
+    Boolean isAvailable
 
 ) {}

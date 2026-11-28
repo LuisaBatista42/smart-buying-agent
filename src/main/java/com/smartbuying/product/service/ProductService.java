@@ -7,6 +7,7 @@ import com.smartbuying.product.dto.ProductResponse;
 import com.smartbuying.product.dto.UpdateProductRequest;
 import com.smartbuying.product.entity.Product;
 import com.smartbuying.product.repository.ProductRepository;
+import com.smartbuying.product.specification.ProductSpecifications;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +34,9 @@ public class ProductService {
         product.setCategory(request.category());
         product.setPrice(request.price());
         product.setCurrency(request.currency());
-        product.setAvailable(true);
-
+        product.setAvailable(
+            request.isAvailable() != null ? request.isAvailable() : true
+        );
         Product savedProduct = productRepository.save(product);
 
         return toResponse(savedProduct);
@@ -70,15 +72,11 @@ public class ProductService {
     @Transactional(readOnly = true)
     public List<ProductResponse> getProducts(ProductFilter filter) {
 
-        return productRepository.search(
-            filter.name(),
-            filter.category(),
-            filter.available(),
-            filter.maxPrice()
-        )
-        .stream()
-        .map(this::toResponse)
-        .toList();
+        return productRepository
+            .findAll(ProductSpecifications.withFilters(filter))
+            .stream()
+            .map(this::toResponse)
+            .toList();
     }
 
     @Transactional(readOnly = true)
