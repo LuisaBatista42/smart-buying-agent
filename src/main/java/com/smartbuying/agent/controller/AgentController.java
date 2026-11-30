@@ -2,6 +2,7 @@ package com.smartbuying.agent.controller;
 
 import com.smartbuying.agent.dto.AgentChatRequest;
 import com.smartbuying.agent.dto.AgentChatResponse;
+import com.smartbuying.agent.dto.PurchaseIntent;
 import com.smartbuying.agent.service.AgentService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -27,5 +28,12 @@ public class AgentController {
         AgentChatResponse response = agentService.chat(request.message());
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/intent")
+    public PurchaseIntent extractPurchaseIntent(
+        @Valid @RequestBody AgentChatRequest request
+    ) {
+        return agentService.extractPurchaseIntent(request.message());
     }
 }
