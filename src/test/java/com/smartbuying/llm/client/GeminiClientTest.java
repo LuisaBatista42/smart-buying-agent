@@ -34,8 +34,7 @@ class GeminiClientTest {
 
     private static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
     private static final String API_KEY = "test-api-key";
-    private static final String MODEL = "gemini-3.8-flash";
-
+    private static final String MODEL = "gemini-3.5-flash-lite";
     private GeminiClient geminiClient;
     private MockRestServiceServer mockServer;
 
@@ -326,6 +325,94 @@ class GeminiClientTest {
                 "Extract the user's purchasing intent.",
                 "I need a laptop."
             )
+        );
+
+        mockServer.verify();
+    }
+
+    @Test
+    void shouldContinueInteractionWithFunctionResult() {
+        String responseBody = """
+            {
+                "id": "continued-interaction",
+                "status": "completed",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": "I found three laptops matching your requirements."
+                            }
+                        ]
+                    }
+                ]
+            }
+            """;
+
+        Map<String, Object> result = Map.of(
+            "products",
+            List.of(
+                Map.of(
+                    "name", "ThinkPad X1",
+                    "price", 1500
+                )
+            )
+        );
+
+        GeminiFunctionResult functionResult = new GeminiFunctionResult(
+            "function_result",
+            "search_products",
+            "call-123",
+            result
+        );
+
+        mockServer.expect(requestTo(BASE_URL + "/interactions"))
+            .andExpect(header("x-goog-api-key", API_KEY))
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.model").value(MODEL))
+            .andExpect(jsonPath("$.previous_interaction_id")
+                .value("previous-interaction"))
+            .andExpect(jsonPath("$.input[0].type").value("function_result"))
+            .andExpect(jsonPath("$.input[0].name").value("search_products"))
+            .andExpect(jsonPath("$.input[0].call_id").value("call-123"))
+            .andExpect(jsonPath("$.input[0].result.products[0].name")
+                .value("ThinkPad X1"))
+            .andExpect(jsonPath("$.tools[0].name").value("search_products"))
+            .andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
+
+        GeminiResponse response = geminiClient.continueInteraction(
+            "previous-interaction",
+            List.of(functionResult)
+        );
+
+        assertEquals("continued-interaction", response.id());
+        assertEquals(
+            "I found three laptops matching your requirements.",
+            response.extractText()
+        );
+
+        mockServer.verify();
+    }
+
+    @Test
+    void shouldThrowExceptionWhenContinuedInteractionReturnsEmptyResponse() {
+        GeminiFunctionResult functionResult = new GeminiFunctionResult(
+            "function_result",
+            "search_products",
+            "call-123",
+            Map.of("products", List.of())
+        );
+
+        mockServer.expect(requestTo(BASE_URL + "/interactions"))
+            .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+
+        assertThrows(
+            IllegalStateException.class,
+        () -> geminiClient.continueInteraction(
+            "previous-interaction",
+            List.of(functionResult)
+        )
         );
 
         mockServer.verify();

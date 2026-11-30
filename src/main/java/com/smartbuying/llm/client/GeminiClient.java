@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
+public class GeminiClient implements LlmClient, PurchaseIntentGenerator, AgentInteractionClient {
 
     private static final String INTERACTIONS_ENDPOINT = "/interactions";
 
@@ -46,7 +46,8 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
             instructions,
             input,
             null,
-            getToolDeclarations()
+            getToolDeclarations(),
+            null
         );
 
         GeminiResponse response = restClient.post()
@@ -83,6 +84,7 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
             instructions,
             input,
             responseFormat,
+            null,
             null
         );
 
@@ -123,5 +125,62 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
                 "parameters", tool.getParametersSchema()
             ))
             .toList();
+    }
+    @Override
+    public GeminiResponse continueInteraction(
+        String previousInteractionId,
+        List<GeminiFunctionResult> functionResults
+    ) {
+        GeminiRequest request = new GeminiRequest(
+            properties.model(),
+            null,
+            functionResults,
+            null,
+            getToolDeclarations(),
+            previousInteractionId
+        );
+
+        GeminiResponse response = restClient.post()
+            .uri(INTERACTIONS_ENDPOINT)
+            .header("x-goog-api-key", properties.apiKey())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request)
+            .retrieve()
+            .body(GeminiResponse.class);
+
+        if (response == null) {
+            throw new IllegalStateException("Gemini returned an empty response");
+        }
+
+        return response;
+    }
+
+    @Override
+    public GeminiResponse startInteraction(
+        String instructions,
+        String input
+    ) {
+        GeminiRequest request = new GeminiRequest(
+            properties.model(),
+            instructions,
+            input,
+            null,
+            getToolDeclarations(),
+            null
+        );
+
+        GeminiResponse response = restClient.post()
+            .uri(INTERACTIONS_ENDPOINT)
+            .header("x-goog-api-key", properties.apiKey())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request)
+            .retrieve()
+            .body(GeminiResponse.class);
+
+        if (response == null) {
+            throw new IllegalStateException("Gemini returned an empty response");
+        }
+
+        return response;
     }
 }

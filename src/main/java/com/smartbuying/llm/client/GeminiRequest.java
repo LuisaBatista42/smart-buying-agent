@@ -13,10 +13,13 @@ public record GeminiRequest(
     @JsonProperty("system_instruction")
     String systemInstruction,
 
-    String input,
+    Object input,
 
     @JsonProperty("response_format")
     Map<String, Object> responseFormat,
 
-    List<Map<String, Object>> tools
+    List<Map<String, Object>> tools,
+
+    @JsonProperty("previous_interaction_id")
+    String previousInteractionId
 ) {}

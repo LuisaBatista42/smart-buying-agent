@@ -3,7 +3,14 @@ package com.smartbuying.agent.service;
 import com.smartbuying.agent.dto.AgentChatResponse;
 import com.smartbuying.agent.dto.PurchaseIntent;
 import com.smartbuying.agent.port.PurchaseIntentGenerator;
-import com.smartbuying.llm.client.LlmClient;
+import com.smartbuying.agent.tool.ToolDispatcher;
+import com.smartbuying.llm.client.AgentInteractionClient;
+import com.smartbuying.llm.client.GeminiFunctionResult;
+import com.smartbuying.llm.client.GeminiResponse;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,20 +37,84 @@ public class AgentService {
         Return only information supported by the user's message.
         """;
 
-    private final LlmClient llmClient;
+    private final AgentInteractionClient interactionClient;
     private final PurchaseIntentGenerator purchaseIntentGenerator;
+    private final ToolDispatcher toolDispatcher;
+
+    private static final int MAX_TOOL_CALL_ITERATIONS = 5;
 
     public AgentService(
-        LlmClient llmClient,
-        PurchaseIntentGenerator purchaseIntentGenerator
+        AgentInteractionClient interactionClient,
+        PurchaseIntentGenerator purchaseIntentGenerator,
+        ToolDispatcher toolDispatcher
     ) {
-        this.llmClient = llmClient;
+        this.interactionClient = interactionClient;
         this.purchaseIntentGenerator = purchaseIntentGenerator;
+        this.toolDispatcher = toolDispatcher;
     }
 
     public AgentChatResponse chat(String message) {
-        String response = llmClient.generate(AGENT_INSTRUCTIONS, message);
-        return new AgentChatResponse(response);
+        GeminiResponse response = interactionClient.startInteraction(
+            AGENT_INSTRUCTIONS,
+            message
+        );
+
+        int iterations = 0;
+
+        while (true) {
+            if (response == null) {
+                throw new IllegalStateException("Gemini returned an empty response");
+            }
+
+            List<GeminiResponse.FunctionCall> functionCalls =
+                response.extractFunctionCalls();
+
+            if (functionCalls.isEmpty()) {
+                String text = response.extractText();
+
+                if (text == null || text.isBlank()) {
+                    throw new IllegalStateException(
+                        "Gemini returned neither text nor function calls"
+                    );
+                }
+
+                return new AgentChatResponse(text);
+            }
+
+            if (iterations >= MAX_TOOL_CALL_ITERATIONS) {
+                throw new IllegalStateException(
+                    "Maximum tool calling iterations exceeded"
+                );
+            }
+
+            List<GeminiFunctionResult> functionResults = new ArrayList<>();
+
+            for (GeminiResponse.FunctionCall functionCall : functionCalls) {
+                Object result = toolDispatcher.dispatch(functionCall);
+
+                functionResults.add(
+                    new GeminiFunctionResult(
+                        "function_result",
+                        functionCall.name(),
+                        functionCall.id(),
+                        result
+                    )
+                );
+            }
+
+            if (response.id() == null || response.id().isBlank()) {
+                throw new IllegalStateException(
+                    "Gemini returned an invalid interaction ID"
+                );
+            }
+
+            response = interactionClient.continueInteraction(
+                response.id(),
+                functionResults
+            );
+
+            iterations++;
+        }
     }
 
     public PurchaseIntent extractPurchaseIntent(String message) {
