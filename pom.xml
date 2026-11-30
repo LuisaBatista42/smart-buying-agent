@@ -8,7 +8,7 @@
 		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.example</groupId>
+	<groupId>com.smartbuying</groupId>
 	<artifactId>smart-buying-agent</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>smart-buying-agent</name>
