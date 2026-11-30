@@ -1,7 +1,9 @@
 package com.smartbuying.llm.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -15,13 +17,22 @@ public record GeminiResponse(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Step(
         String type,
-        List<Content> content
+        List<Content> content,
+        String id,
+        String name,
+        Map<String, Object> arguments
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Content(
         String type,
         String text
+    ) {}
+
+    public record FunctionCall(
+        String id,
+        String name,
+        Map<String, Object> arguments
     ) {}
 
     public String extractText() {
@@ -37,5 +48,20 @@ public record GeminiResponse(
             .map(Content::text)
             .filter(Objects::nonNull)
             .collect(Collectors.joining("\n"));
+    }
+
+    public List<FunctionCall> extractFunctionCalls() {
+        if (steps == null) {
+            return List.of();
+        }
+
+        return steps.stream()
+            .filter(step -> "function_call".equals(step.type()))
+            .map(step -> new FunctionCall(
+                step.id(),
+                step.name(),
+                step.arguments()
+            ))
+            .toList();
     }
 }

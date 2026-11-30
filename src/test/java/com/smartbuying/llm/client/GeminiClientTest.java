@@ -2,7 +2,11 @@ package com.smartbuying.llm.client;
 
 import com.smartbuying.llm.config.GeminiProperties;
 import com.smartbuying.agent.dto.PurchaseIntent;
+import com.smartbuying.agent.tool.AgentTool;
+import com.smartbuying.agent.tool.ToolRegistry;
 
+import java.util.List;
+import java.util.Map;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -48,10 +54,31 @@ class GeminiClientTest {
             MODEL
         );
 
+        AgentTool searchProductsTool = mock(AgentTool.class);
+
+        when(searchProductsTool.getName()).thenReturn("search_products");
+        when(searchProductsTool.getDescription())
+            .thenReturn("Searches for products in the catalog.");
+        when(searchProductsTool.getParametersSchema()).thenReturn(
+            Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "category", Map.of("type", "string"),
+                    "currency", Map.of("type", "string")
+                ),
+                "required", List.of("category", "currency")
+            )
+        );
+
+        ToolRegistry toolRegistry = new ToolRegistry(
+            List.of(searchProductsTool)
+        );
+
         geminiClient = new GeminiClient(
             restClient,
             properties,
-            new ObjectMapper()
+            new ObjectMapper(),
+            toolRegistry
         );
     }
 
@@ -81,6 +108,15 @@ class GeminiClientTest {
             .andExpect(jsonPath("$.model").value(MODEL))
             .andExpect(jsonPath("$.system_instruction").value("You are a purchasing assistant."))
             .andExpect(jsonPath("$.input").value("I need a laptop."))
+            .andExpect(jsonPath("$.tools[0].type").value("function"))
+            .andExpect(jsonPath("$.tools[0].name").value("search_products"))
+            .andExpect(jsonPath("$.tools[0].description")
+                .value("Searches for products in the catalog."))
+            .andExpect(jsonPath("$.tools[0].parameters.type").value("object"))
+            .andExpect(jsonPath("$.tools[0].parameters.properties.category.type")
+                .value("string"))
+            .andExpect(jsonPath("$.tools[0].parameters.properties.currency.type")
+                .value("string"))
             .andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
 
         String result = geminiClient.generate(

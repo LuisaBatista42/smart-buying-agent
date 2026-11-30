@@ -1,6 +1,8 @@
 package com.smartbuying.llm.client;
 
 import com.smartbuying.llm.config.GeminiProperties;
+import com.smartbuying.agent.tool.ToolRegistry;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -12,6 +14,7 @@ import com.smartbuying.agent.PurchaseIntentSchema;
 import com.smartbuying.agent.dto.PurchaseIntent;
 import com.smartbuying.agent.port.PurchaseIntentGenerator;
 
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -22,15 +25,18 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
     private final GeminiProperties properties;
+    private final ToolRegistry toolRegistry;
 
     public GeminiClient(
         @Qualifier("geminiRestClient") RestClient restClient,
         GeminiProperties properties,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        ToolRegistry toolRegistry
     ) {
         this.restClient = restClient;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.toolRegistry = toolRegistry;
     }
 
     @Override
@@ -39,7 +45,8 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
             properties.model(),
             instructions,
             input,
-            null
+            null,
+            getToolDeclarations()
         );
 
         GeminiResponse response = restClient.post()
@@ -75,7 +82,8 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
             properties.model(),
             instructions,
             input,
-            responseFormat
+            responseFormat,
+            null
         );
 
         GeminiResponse response = restClient.post()
@@ -104,5 +112,16 @@ public class GeminiClient implements LlmClient, PurchaseIntentGenerator {
                 exception
             );
         }
+    }
+
+    private List<Map<String, Object>> getToolDeclarations() {
+        return toolRegistry.getAllTools().stream()
+            .map(tool -> Map.<String, Object>of(
+                "type", "function",
+                "name", tool.getName(),
+                "description", tool.getDescription(),
+                "parameters", tool.getParametersSchema()
+            ))
+            .toList();
     }
 }
